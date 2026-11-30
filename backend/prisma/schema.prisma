@@ -1,0 +1,369 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  OPERADOR
+}
+
+enum Turno {
+  MANHA
+  TARDE
+  NOITE
+}
+
+enum Prioridade {
+  BAIXA
+  MEDIA
+  ALTA
+  CRITICA
+}
+
+enum StatusPaciente {
+  ESTAVEL
+  INSTAVEL
+  AGUARDANDO
+  ALTA
+}
+
+enum NivelConsciencia {
+  COTE
+  INCONSCIENTE
+  SEDADO
+  AGITADO
+}
+
+enum GrauDependencia {
+  MINIMOS
+  INTERMEDIARIOS
+  ALTA_DEPENDENCIA
+  SEMI_INTENSIVO
+  INTENSIVO
+}
+
+enum PeleStatus {
+  INTEGRA
+  NAO_INTEGRA
+}
+
+enum DiureseTipo {
+  ESPONTANEA
+  SVD
+  DIALISE
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  LOGIN_FAIL
+}
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  email        String?   @unique
+  fullName     String
+  passwordHash String?
+  source       String    @default("LOCAL")
+  role         Role      @default(OPERADOR)
+  active       Boolean   @default(true)
+
+  // Acesso às abas: (abas do perfil + abasExtras) − abasBloqueadas.
+  // ADMIN sempre enxerga tudo. Chaves em src/acessos.ts.
+  perfilId       String?
+  perfil         Perfil?  @relation(fields: [perfilId], references: [id], onDelete: SetNull)
+  abasExtras     String[] @default([])
+  abasBloqueadas String[] @default([])
+
+  // Perfil automático pelo MV: a cada login o perfil é recalculado a partir
+  // do tipo de prestador (DBASGU.USUARIOS.CD_PRESTADOR → DBAMV.PRESTADOR →
+  // DBAMV.TIP_PRESTA). perfilManual = true quando o admin fixa o perfil em
+  // Admin → Acessos; aí o login não mexe mais no perfil dessa pessoa.
+  cdTipPresta    Int?
+  nmTipPresta    String?
+  perfilManual   Boolean  @default(false)
+
+  setores     SetorOnUser[]
+  plantoes     Plantao[] @relation("PlantaoCriadoPor")
+  versions     PlantaoVersion[]
+  sessions     Session[]
+  auditLogs    AuditLog[]
+
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([username])
+  @@index([perfilId])
+}
+
+model Perfil {
+  id        String   @id @default(uuid())
+  nome      String   @unique
+  abas      String[] @default([])
+  padrao    Boolean  @default(false) // perfil de quem não bate com nenhum tipo MV abaixo
+  tiposMv   Int[]    @default([])    // CD_TIP_PRESTA do MV que caem neste perfil (ex.: 4 = Enfermeiro)
+
+  users     User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Session {
+  id         String   @id @default(uuid())
+
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tokenHash  String   @unique
+  userAgent  String?
+  ip         String?
+
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Setor {
+  id          String   @id @default(uuid())
+  codigo      String   @unique
+  nome        String
+  descricao   String?
+  active      Boolean  @default(true)
+  usaPostos   Boolean  @default(false) // true = ala se divide em Posto 1 / Posto 2 / etc.
+  cdUnidInt   Int?     // CD_UNID_INT do Oracle/MV (tabela LEITO/UNID_INT) — usado para
+                        // listar os pacientes internados desta ala direto do MV.
+                        // null = ala ainda não mapeada (cai no fallback de busca manual).
+  hospital    String?  // agrupamento na tela de alas: "Dom Luiz I" / "São João de Deus"
+  tipo        String?  // "ALA" ou "UTI" — subgrupo dentro do hospital
+  ordem       Int      @default(0) // ordem de exibição dentro do grupo
+  postoCorte  Int?     // só pra usaPostos: último nº de leito do Posto 1 (leito > corte = Posto 2).
+                        // Ex.: 6º andar = 614 → 601..614 Posto 1, 615..623 Posto 2.
+                        // null = posto escolhido na mão na ficha (como Camões/UTI1).
+
+  users       SetorOnUser[]
+  plantoes    Plantao[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SetorOnUser {
+  userId   String
+  setorId  String
+
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  setor    Setor  @relation(fields: [setorId], references: [id], onDelete: Cascade)
+
+  @@id([userId, setorId])
+}
+
+model Plantao {
+  id                String           @id @default(uuid())
+
+  dataPlantao       DateTime         @db.Date
+  turno             Turno
+
+  setorId           String
+  setor             Setor            @relation(fields: [setorId], references: [id])
+
+  posto             String?
+
+  atendimento       String
+  paciente          String
+  prontuario        String?
+  leito             String?
+  convenio          String?
+  dtNascimento      DateTime?        @db.Date
+  idade             Int?
+
+  medico            String?          // médico responsável
+  dtAdmissao        DateTime?        @db.Date  // data de admissão
+  grauDependencia   GrauDependencia? // grau de dependência do paciente
+
+  prioridade        Prioridade?
+  status            StatusPaciente?
+
+  alergia           Boolean          @default(false)
+  alergiaDesc       String?
+
+  nivelConsciencia  NivelConsciencia? // nível de consciência
+  respiracao        String?           // AA / Cateter / Máscara / Ventilação (pipe-separated)
+  fisioterapia      String?           // MOTORA / RESPIRATORIA (pipe-separated)
+
+  cuidados          String?
+  avaliacoes        String?
+  examesConcluidos  String?
+  examesPendentes   String?
+  comorbidades      String?
+  hd                String?
+
+  // AMP (antecedentes mórbidos pessoais) — form oficial FOR_GEF.02
+  ampHas            Boolean          @default(false)
+  ampDm             Boolean          @default(false)
+  ampOutros         Boolean          @default(false)
+  ampOutrosDesc     String?
+
+  // ATB — form oficial: SIM/NÃO + qual + dose
+  atbAtivo          Boolean          @default(false)
+  atbQual           String?
+  atbDose           String?
+
+  // Pele — form oficial: ÍNTEGRA / NÃO ÍNTEGRA (LPP tratada à parte abaixo)
+  peleStatus        PeleStatus?
+
+  // LPP estruturado
+  peleLpp           Boolean          @default(false)
+  peleLppGrau       String?          // GRAU1 / GRAU2 / GRAU3 / GRAU4
+  peleLppLocal      String?          // local da LPP
+
+  tipoDieta         String?
+
+  // Diurese — form oficial: ESPONTÂNEA / SVD / DIÁLISE
+  diureseTipo       DiureseTipo?
+
+  // Evacuação — form oficial: PRESENTE / AUSENTE
+  evacuacaoPresente Boolean?
+
+  // Dispositivos — form oficial: AVP / CVC / SNG / SNE / DRENO / SVD (cada um com detalhe)
+  dispAvp           Boolean          @default(false)
+  dispAvpDesc       String?
+  dispCvc           Boolean          @default(false)
+  dispCvcDesc       String?
+  dispSng           Boolean          @default(false)
+  dispSngDesc       String?
+  dispSne           Boolean          @default(false)
+  dispSneDesc       String?
+  dispDreno         Boolean          @default(false)
+  dispDrenoDesc     String?
+  dispSvd           Boolean          @default(false)
+  dispSvdDesc       String?
+
+  // Segurança do paciente
+  segPulseira       Boolean          @default(false) // Pulseira/Quadro de identificação (1 marcação só, igual ao form oficial)
+  segRiscoQueda     Boolean          @default(false)
+  segRiscoBronco    Boolean          @default(false)
+  segGrades         Boolean          @default(false)
+  segRiscoFlebite   Boolean          @default(false)
+  segRiscoLpp       Boolean          @default(false)
+
+  // Protocolos ativos
+  protNews          Boolean          @default(false)
+  protSepse         Boolean          @default(false)
+  protAvc           Boolean          @default(false)
+  protDorToracica   Boolean          @default(false)
+  protTev           Boolean          @default(false)
+  protDor           Boolean          @default(false)
+
+  // Medicação de alta vigilância
+  medAltaVigilancia     Boolean      @default(false)
+  medAltaVigilanciaDesc String?
+
+  // Curativo, metas e equipe
+  curativo          String?
+  metasDiarias      String?
+  enfermeiraResp    String?
+  tecnicosResp      String?
+
+  observacoes       String?
+  evolucao          String?
+  descricao         String?
+
+  // Pendência — form oficial: PRESCRIÇÃO / AVALIAÇÃO ESPEC. / EXAME / TRANSFERÊNCIA
+  pendPrescricao         Boolean     @default(false)
+  pendAvaliacaoEspec     Boolean     @default(false)
+  pendAvaliacaoEspecDesc String?
+  pendExame              Boolean     @default(false)
+  pendExameDesc          String?
+  pendTransferencia      Boolean     @default(false)
+
+  criadoPorId       String
+  criadoPor         User             @relation("PlantaoCriadoPor", fields: [criadoPorId], references: [id])
+
+  anexos            Anexo[]
+  auditLogs         AuditLog[]
+  versions          PlantaoVersion[]
+
+  deletedAt         DateTime?
+
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@index([setorId, dataPlantao])
+  @@index([atendimento])
+  @@index([deletedAt])
+}
+
+model PlantaoVersion {
+  id             String   @id @default(uuid())
+
+  plantaoId      String
+  plantao        Plantao  @relation(fields: [plantaoId], references: [id], onDelete: Cascade)
+
+  changedById    String
+  changedBy      User     @relation(fields: [changedById], references: [id])
+
+  changedByName  String?
+  changedByUser  String?
+
+  versionData    Json
+  diff           Json?
+
+  createdAt      DateTime @default(now())
+
+  @@index([plantaoId])
+  @@index([changedById])
+  @@index([createdAt])
+}
+
+model Anexo {
+  id         String   @id @default(uuid())
+
+  plantaoId  String
+  plantao    Plantao  @relation(fields: [plantaoId], references: [id], onDelete: Cascade)
+
+  filename   String
+  mimeType   String
+  size       Int
+  storageKey String
+
+  createdAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id         String       @id @default(uuid())
+
+  action     AuditAction
+  entity     String
+  entityId   String?
+
+  userId     String?
+  user       User?        @relation(fields: [userId], references: [id])
+
+  ip         String?
+  userAgent  String?
+  diff       Json?
+  message    String?
+
+  plantaoId  String?
+  plantao    Plantao?     @relation(fields: [plantaoId], references: [id])
+
+  createdAt  DateTime     @default(now())
+
+  @@index([entity, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}

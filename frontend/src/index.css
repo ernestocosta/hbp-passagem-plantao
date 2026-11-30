@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-ink-50 text-ink-800;
+  }
+
+  ::selection {
+    @apply bg-brand/20;
+  }
+
+  /* Slim, unobtrusive scrollbars */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(15, 23, 42, .18);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+}
+
+@layer components {
+  /* ── Buttons ─────────────────────────────────────────────── */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold
+           transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed
+           active:scale-[.97];
+  }
+  .btn-primary {
+    @apply btn bg-brand text-white shadow-sm hover:bg-brand-dark hover:shadow-glow;
+  }
+  .btn-success {
+    @apply btn bg-accent text-white shadow-sm hover:bg-accent-dark hover:shadow-glow;
+  }
+  .btn-ghost {
+    @apply btn bg-white text-ink-600 border border-ink-200 hover:border-ink-300 hover:bg-ink-50;
+  }
+  .btn-danger {
+    @apply btn bg-red-600 text-white hover:bg-red-700;
+  }
+
+  /* ── Surfaces ────────────────────────────────────────────── */
+  .card {
+    @apply bg-white rounded-xl2 shadow-card border border-ink-100/80 p-6;
+  }
+
+  .panel {
+    @apply bg-white rounded-xl2 border border-ink-100/80 overflow-hidden;
+  }
+
+  /* ── Form controls ───────────────────────────────────────── */
+  .input, .select, .textarea {
+    @apply w-full rounded-xl border border-ink-200 bg-white px-3.5 py-2.5 text-sm text-ink-800
+           placeholder:text-ink-400 transition
+           focus:outline-none focus:ring-4 focus:ring-brand/10 focus:border-brand;
+  }
+  .label {
+    @apply block text-[11px] font-bold text-ink-500 mb-1.5 uppercase tracking-wider;
+  }
+
+  /* ── Badges ──────────────────────────────────────────────── */
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+  .badge-critica  { @apply badge bg-red-50 text-red-700 ring-1 ring-inset ring-red-200; }
+  .badge-alta     { @apply badge bg-orange-50 text-orange-700 ring-1 ring-inset ring-orange-200; }
+  .badge-media    { @apply badge bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200; }
+  .badge-baixa    { @apply badge bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200; }
+  .badge-ativa    { @apply badge bg-brand-soft text-brand-dark ring-1 ring-inset ring-brand-200; }
+  .badge-inativa  { @apply badge bg-ink-100 text-ink-500 ring-1 ring-inset ring-ink-200; }
+
+  /* ── Banner informativo ──────────────────────────────────── */
+  .info-banner {
+    @apply flex items-start gap-3.5 rounded-xl2 border border-blue-100 bg-blue-50/70 p-4;
+  }
+
+  /* ── Misc ────────────────────────────────────────────────── */
+  .skeleton {
+    @apply animate-pulse rounded-lg bg-ink-100;
+  }
+
+  .page-title {
+    @apply text-[1.7rem] leading-tight font-bold text-ink-900 tracking-tight;
+  }
+  .page-subtitle {
+    @apply text-ink-500 text-sm mt-1;
+  }
+
+  .section-title {
+    @apply text-[13px] font-bold text-ink-700 border-b border-ink-100 pb-2.5 mb-4 uppercase tracking-wider
+           flex items-center gap-2;
+  }
+
+  .table-modern {
+    @apply w-full text-sm;
+  }
+  .table-modern thead th {
+    @apply text-left text-[11px] font-bold uppercase tracking-wider text-ink-400 pb-3 border-b border-ink-100;
+  }
+  .table-modern tbody tr {
+    @apply border-b border-ink-50 last:border-0 transition-colors hover:bg-brand-soft/40;
+  }
+  .table-modern tbody td {
+    @apply py-3;
+  }
+}

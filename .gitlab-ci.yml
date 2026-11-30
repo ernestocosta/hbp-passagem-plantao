@@ -1,0 +1,19 @@
+stages:
+  - deploy
+
+deploy_producao:
+  stage: deploy
+  tags:
+    - hbplab
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  variables:
+    GIT_STRATEGY: none
+    COMPOSE_BAKE: "false"
+  script:
+    - cd /opt/passagemplantao
+    - git fetch origin main
+    - git reset --hard origin/main
+    - docker compose build backend
+    - docker compose build frontend
+    - docker compose up -d --no-build
